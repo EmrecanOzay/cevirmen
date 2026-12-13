@@ -1,0 +1,60 @@
+name: iPhone IPA derle
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v4
+
+      - name: En yeni Xcode'u seç
+        run: |
+          LATEST=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -n 1)
+          echo "Seçilen: $LATEST"
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          xcodebuild -version
+
+      - name: XcodeGen kur
+        run: brew install xcodegen
+
+      - name: Xcode projesini oluştur
+        run: xcodegen generate
+
+      - name: Derle (imzasız)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Cevirmen.xcodeproj \
+            -scheme Cevirmen \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/Cevirmen.app
+
+      - name: Hata kaydını yükle (sadece başarısız olursa)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: derleme-hata-kaydi
+          path: build.log
+
+      - name: IPA paketle
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Cevirmen.app Payload/
+          zip -qry Cevirmen.ipa Payload
+          ls -lh Cevirmen.ipa
+
+      - name: IPA'yı indirilebilir yap
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cevirmen-ipa
+          path: Cevirmen.ipa
