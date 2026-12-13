@@ -4,13 +4,16 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - name: Kodu al
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: En yeni Xcode'u seç
         run: |
@@ -41,7 +44,7 @@ jobs:
 
       - name: Hata kaydını yükle (sadece başarısız olursa)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: derleme-hata-kaydi
           path: build.log
@@ -54,7 +57,18 @@ jobs:
           ls -lh Cevirmen.ipa
 
       - name: IPA'yı indirilebilir yap
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Cevirmen-ipa
           path: Cevirmen.ipa
+
+      - name: Son sürüm olarak yayınla (Releases)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete son-surum --yes --cleanup-tag || true
+          gh release create son-surum Cevirmen.ipa \
+            --title "Çevirmen – son sürüm" \
+            --notes "Bu dosyayı Sideloadly ile iPhone'a kur. Derleme: ${GITHUB_SHA::7}" \
+            --latest
